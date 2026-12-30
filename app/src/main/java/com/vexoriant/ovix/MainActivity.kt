@@ -46,6 +46,25 @@ data class ChatLine(val fromUser: Boolean, val text: String)
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var torchEnabled = false
+
+    private fun setFlashlight(enabled: Boolean): String {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 4102)
+            return "Camera permission is required. Grant it, then ask me to turn the flashlight on or off again."
+        }
+        return try {
+            val cameraManager = getSystemService(android.hardware.camera2.CameraManager::class.java)
+            val cameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return "This device does not expose a flashlight."
+            cameraManager.setTorchMode(cameraId, enabled)
+            torchEnabled = enabled
+            if (enabled) "Flashlight turned on." else "Flashlight turned off."
+        } catch (e: Exception) {
+            "I couldn't control the flashlight: ${e.message ?: "device error"}"
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,8 +166,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
                 "Opening Android settings."
             }
+            q.contains("turn on flashlight") || q.contains("switch on flashlight") || q == "flashlight on" || q == "torch on" -> setFlashlight(true)
+            q.contains("turn off flashlight") || q.contains("switch off flashlight") || q == "flashlight off" || q == "torch off" -> setFlashlight(false)
             q.contains("flashlight") || q.contains("torch") ->
-                "Flashlight control is not enabled in this build. It requires camera permission and device-specific testing."
+                "Say 'turn on flashlight' or 'turn off flashlight' to control the device torch."
             q.contains("hello") || q == "hi" || q.contains("hey ovix") ->
                 "Hello. OVIX is online. How can I help?"
             else -> "I heard: $input. My offline command set is limited right now. Say help to hear the available commands."
